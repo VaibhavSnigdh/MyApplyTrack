@@ -6,7 +6,7 @@ ApplyTrack is a full-stack MERN (MongoDB Atlas, Express.js, React.js, Node.js) w
 
 ## Features
 
-- **Dashboard Statistics**: Real-time counts for **Total Applications**, **Applied**, **Interview**, **Selected**, and **Rejected** stored and aggregated directly in MongoDB.
+- **Dashboard Statistics**: Summary counts for **Total Applications**, **Applied**, **Interview**, **Selected**, and **Rejected** aggregated from MongoDB via `$group`.
 - **Full CRUD Application Management**:
   - **Add** new job applications with company name, job title, location, job type, job URL, applied date, status, and notes.
   - **View** applications in a responsive table and inspect full details in a dedicated modal.
@@ -18,8 +18,8 @@ ApplyTrack is a full-stack MERN (MongoDB Atlas, Express.js, React.js, Node.js) w
 - **Responsive SaaS UI**:
   - Collapsible mobile navigation drawer and desktop sidebar.
   - Loading skeletons, inline validation feedback, empty states, and retryable error states.
-- **Hardened REST API**:
-  - Input validation middleware, ObjectId validation, centralized error handling, proper HTTP status codes, and configurable CORS.
+- **REST API with Validation & Error Handling**:
+  - Input validation middleware, ObjectId validation, regex-safe search escaping, centralized error handling, proper HTTP status codes, and configurable CORS.
 
 ---
 
@@ -45,7 +45,7 @@ ApplyTrack/
 │   │   ├── constants/          # Statuses, job types, badge styles, date helpers
 │   │   ├── App.jsx             # Main dashboard state & orchestration
 │   │   └── main.jsx            # React entry point
-│   ├── vite.config.js          # Dev server & /api proxy to backend
+│   ├── vite.config.js          # Dev server (port 5173) & /api proxy to backend
 │   └── tailwind.config.js
 ├── server/                     # Node.js + Express + Mongoose backend
 │   ├── src/
@@ -57,8 +57,10 @@ ApplyTrack/
 │   │   ├── utils/              # Custom AppError class
 │   │   ├── app.js              # Express app & CORS setup
 │   │   └── server.js           # Environment loading & HTTP server startup
-│   ├── tests/                  # Automated REST API & schema unit tests
+│   ├── tests/                  # Automated mocked REST API & schema unit tests
 │   └── .env.example            # Backend environment variable template
+├── docs/
+│   └── screenshots/            # Application UI screenshots
 ├── .env.example                # Root environment variable template
 ├── .gitignore
 └── README.md
@@ -83,29 +85,34 @@ ApplyTrack/
 
 ### Prerequisites
 
-- **Node.js** v18+ (tested with v24.13.1)
+- **Node.js** v18+
 - **npm** v9+
 - A **MongoDB Atlas** cluster and connection string
 
 ### 1. Configure Environment Variables
 
-Copy `.env.example` to `.env` in `ApplyTrack/` (or `ApplyTrack/server/.env`):
+The backend (`server/src/server.js`) checks `ApplyTrack/server/.env` first and falls back to `ApplyTrack/.env`.
 
-```bash
-cp .env.example .env
+Create `server/.env` from `server/.env.example` (or copy the root `.env.example` to `.env`):
+
+```powershell
+Copy-Item server\.env.example server\.env
 ```
 
-Update `.env` with your MongoDB Atlas credentials:
+Update `server/.env` with your MongoDB Atlas credentials:
 
 ```env
 PORT=5000
 NODE_ENV=development
 MONGODB_URI=mongodb+srv://<username>:<password>@<cluster-url>/applytrack?retryWrites=true&w=majority
 CLIENT_URL=http://localhost:5173
-VITE_API_BASE_URL=http://localhost:5000/api
 ```
 
-> **Security Note:** Never commit `.env` files or database credentials to version control. `.gitignore` already excludes `.env` files.
+**Frontend API URL (`client/`):**
+- In local development (`npm run dev` inside `client/`), Vite proxies `/api` requests to `http://localhost:5000` (configured in `client/vite.config.js`), so no `client/.env` file is required.
+- If deploying the frontend separately from the backend, set `VITE_API_BASE_URL` (e.g. `https://your-api-domain.com/api`) in `client/.env`.
+
+> **Security Note:** Never commit `.env`, `server/.env`, or `client/.env` to version control. `.gitignore` excludes all `.env` files while keeping `.env.example` templates tracked.
 
 ### 2. Install Dependencies
 
@@ -133,6 +140,8 @@ Start the backend server (from `ApplyTrack/server`):
 npm run dev
 ```
 
+*(For production mode without file watching, run `npm start`.)*
+
 Start the frontend development server (from `ApplyTrack/client` in a separate terminal):
 
 ```bash
@@ -154,60 +163,63 @@ npm run build
 
 ## Testing Instructions
 
-### Automated Backend API & Schema Tests
+### 1. Mocked Automated Backend Tests (`server/`)
 
-Run the Express REST API, validation middleware, error handler, and Mongoose schema tests (`11/11` passing using mocked Mongoose operations so tests run deterministically offline):
+The automated test suite in `server/tests/application.test.js` uses Node's built-in test runner (`node:test`) with **mocked Mongoose model methods** (`mock.method` on `Application.create`, `find`, `aggregate`, `findById`, `findByIdAndUpdate`, and `findByIdAndDelete`). This allows deterministic testing of Express routing, input validation, regex escaping, error handling, HTTP status codes, and synchronous Mongoose schema validation (`validateSync`) without connecting to a live MongoDB database.
 
 ```bash
 cd server
 npm test
 ```
 
-Covered automated test cases in `server/tests/application.test.js`:
+Test cases covered:
 - `GET /api/health` returns `200 OK`
-- `POST /api/applications` creates valid applications (`201`) and rejects missing fields or non-HTTP(S) URLs (`400`)
-- `GET /api/applications` handles company/role search (escaping regex special characters like `C++`), status filtering, and invalid status rejection (`400`)
-- `GET /api/applications/stats` aggregates counts by status
-- `GET /api/applications/:id` validates ObjectIds (`400`) and handles missing documents (`404`)
+- `POST /api/applications` creates valid applications (`201`) and rejects missing required fields or non-HTTP(S) URLs (`400`)
+- `GET /api/applications` builds search/status filters (safely escaping regex characters such as `C++`) and rejects invalid status filters (`400`)
+- `GET /api/applications/stats` aggregates status counts accurately
+- `GET /api/applications/:id` validates ObjectIds (`400`) and returns `404` when not found
 - `PUT /api/applications/:id` updates records (`200`) and rejects empty payloads (`400`)
-- `DELETE /api/applications/:id` deletes records (`200`) and handles missing documents (`404`)
+- `DELETE /api/applications/:id` deletes records (`200`) and returns `404` when not found
 - Unknown routes return `404`
 - Mongoose `Application` schema enforces required fields, enums, and defaults
 
-### Frontend Production Build Verification
+### 2. Frontend Production Build Check (`client/`)
 
-Verify that all JSX, Axios modules, and Tailwind CSS bundle cleanly:
+Verify that React, Axios, and Tailwind CSS compile without bundler errors:
 
 ```bash
 cd client
 npm run build
 ```
 
-### Live MongoDB Atlas & Persistence Verification
+### 3. Real MongoDB Atlas Integration Testing (Manual)
 
-1. Ensure `server/.env` has a valid `MONGODB_URI`.
-2. Start both `server` (`npm run dev`) and `client` (`npm run dev`).
-3. Verify `GET http://localhost:5000/api/health` returns `{"success":true,"status":"ok","database":"connected"}`.
-4. Create, read, update, and delete an application via `POST`/`GET`/`PUT`/`DELETE /api/applications`, restart the backend server, and verify records persist in the `applytrack` database.
-5. Open `http://localhost:5173` in a browser to verify adding, editing, inline status changing, searching, filtering, viewing details, and deleting applications.
+Automated tests above do **not** hit a live MongoDB Atlas cluster. To verify real Atlas connectivity, CRUD persistence, and restart durability yourself:
+
+1. Configure a valid `MONGODB_URI` in `server/.env`.
+2. Start the backend (`cd server && npm run dev`) and frontend (`cd client && npm run dev`).
+3. Confirm `GET http://localhost:5000/api/health` returns `{"success":true,"status":"ok","database":"connected"}`.
+4. Open `http://localhost:5173` and create, search, filter, edit, change status inline, view details, and delete an application.
+5. Restart the backend (`Ctrl+C`, then `npm run dev`) and refresh `http://localhost:5173` to confirm records persist in your `applytrack` Atlas database.
 
 ---
 
 ## Screenshots
 
-> Capture screenshots of your running ApplyTrack dashboard at `http://localhost:5173` and save them to the paths below before final submission:
+### 1. Dashboard Overview
+![ApplyTrack Dashboard Overview](docs/screenshots/01-dashboard-overview.png)
 
-1. **Dashboard Overview (Stats Cards, Sidebar & Applications Table)**
-   - Placeholder path: `docs/screenshots/01-dashboard-overview.png`
-   - `![ApplyTrack Dashboard Overview](docs/screenshots/01-dashboard-overview.png)`
+### 2. Add New Job Application Modal
+![ApplyTrack Add New Job Application Modal](docs/screenshots/02-add-application-modal.png)
 
-2. **Add / Edit Application Modal**
-   - Placeholder path: `docs/screenshots/02-add-edit-modal.png`
-   - `![ApplyTrack Add and Edit Modal](docs/screenshots/02-add-edit-modal.png)`
+### 3. Edit Job Application Modal
+![ApplyTrack Edit Job Application Modal](docs/screenshots/03-edit-application-modal.png)
 
-3. **Search & Status Filtering + Application Details Modal**
-   - Placeholder path: `docs/screenshots/03-filter-and-details.png`
-   - `![ApplyTrack Filter and Application Details](docs/screenshots/03-filter-and-details.png)`
+### 4. Application Details Modal
+![ApplyTrack Application Details Modal](docs/screenshots/04-application-details-modal.png)
+
+### 5. Status Filter View
+![ApplyTrack Status Filter View](docs/screenshots/05-status-filter-view.png)
 
 ---
 
@@ -215,16 +227,11 @@ npm run build
 
 - **Single-User Workspace**: No user authentication or multi-tenant accounts are included in this MVP.
 - **No Server-Side Pagination**: All matching applications are returned in a single query; pagination should be added for large datasets.
-- **Manual Entry Only**: Job details are entered manually rather than imported from job boards.
-- **No Automated Frontend / Browser E2E Test Suite**: Automated tests cover backend Express routes, validation, error handling, and Mongoose schema rules, plus `vite build` compilation; browser UI interactions are verified manually rather than via Playwright/Cypress or React Testing Library.
+- **Manual Entry Only**: Job details are entered manually rather than imported from external job boards.
+- **Mocked Automated Tests Only**: `server/npm test` mocks Mongoose database calls rather than running against a live MongoDB Atlas test database, and there is no automated frontend/browser E2E test suite (e.g., Playwright or Cypress).
 
 ---
 
 ## Code0 AI Development Experience
 
-- **Code0 Usage Disclosure**: **Code0 was not used** during the development or testing of ApplyTrack. No Code0 sessions, commands, or outputs are claimed.
-- **AI Tool Actually Used**: **Google Antigravity** assisted with end-to-end engineering under the 3-hour deadline:
-  - Creating the `ApplyTrack/` monorepo structure (`client/`, `server/`, `.env.example`, `server/.env.example`, `.gitignore`, `README.md`).
-  - Implementing the Express REST API, Mongoose schema, input validation, centralized error handling, and React + Vite + Tailwind CSS + Axios frontend.
-  - Diagnosing and resolving a Windows Node.js `querySrv ECONNREFUSED` DNS issue in `server/src/config/db.js` via fallback DNS resolution.
-  - Verifying `npm test` (`11/11`), `npm run build`, live MongoDB Atlas CRUD, and data persistence across a backend restart.
+*Pending:* **Code0 has not been used in this repository yet.** No Code0 activities, outputs, or sessions are claimed here. This section will be updated after performing actual Code0 workflows.
