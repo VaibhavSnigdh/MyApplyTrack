@@ -232,6 +232,40 @@ Automated tests above do **not** hit a live MongoDB Atlas cluster. To verify rea
 
 ---
 
-## Code0 AI Development Experience
+## AI Development Experience – Code0
 
-*Pending:* **Code0 has not been used in this repository yet.** No Code0 activities, outputs, or sessions are claimed here. This section will be updated after performing actual Code0 workflows.
+Code0, the Frigga VS Code extension, was used to review the existing ApplyTrack implementation. These were analysis and review activities; no application source code was generated or modified. Findings were independently checked against the repository files and Git state.
+
+### 1. Project Architecture Analysis
+
+- **How Code0 helped:** Code0 Chat helped inspect the React frontend, Express backend, Mongoose model, middleware, database configuration, and how the server starts.
+- **What I independently verified:** I reviewed `client/src/App.jsx`, the client components and API services, `server/src/app.js`, `server/src/server.js`, the route and middleware files, `server/src/models/Application.js`, and `server/src/config/db.js`.
+- **Outcome:** The project follows a React/Vite client and Express/Mongoose API structure. The server connects to MongoDB before it begins listening, and request handling is separated into routes, middleware, controllers, and a model.
+
+### 2. CRUD Workflow Mapping
+
+- **How Code0 helped:** Code0 Chat traced application actions from React event handlers through Axios requests and Express endpoints to the MongoDB operations.
+- **What I independently verified:** I followed the create, list/detail read, update, and delete paths through `client/src/components/ApplicationModal.jsx`, `client/src/components/ApplicationsTable.jsx`, `client/src/api/applicationsApi.js`, `server/src/routes/applicationRoutes.js`, and `server/src/controllers/applicationController.js`.
+- **Outcome:** The controllers use Mongoose `create`, `find`/`findById`, `findByIdAndUpdate`, and `findByIdAndDelete`. The dashboard also aggregates application counts by status. The detail modal uses the application object already loaded in the table rather than fetching it by ID.
+
+### 3. MongoDB Integration and Security Review
+
+- **How Code0 helped:** Code0 Chat reviewed MongoDB connection configuration, schema constraints, environment-variable handling, and what the automated tests actually exercise.
+- **What I independently verified:** I checked `server/src/config/db.js`, `server/src/models/Application.js`, `server/src/server.js`, `.gitignore`, the environment templates, and `server/tests/application.test.js`.
+- **Outcome:** Startup fails if MongoDB cannot be connected; the schema defines required fields, enums, defaults, length limits, timestamps, and indexes. The local `server/.env` is ignored and not tracked, but contains database credentials and should be treated as sensitive. The application routes have no authentication or ownership checks.
+
+### 4. Code Quality and Maintainability Review
+
+- **How Code0 helped:** Code0 Chat identified maintainability and scaling concerns and tied them to specific implementation files with priority classifications.
+- **What I independently verified:** I reviewed the request validation in `server/src/middleware/validateApplication.js`, the controller queries in `server/src/controllers/applicationController.js`, and client state and validation in `client/src/App.jsx` and `client/src/components/ApplicationModal.jsx`.
+- **Outcome:** Key improvement areas include adding authentication and authorization, pagination for the unbounded application list, and reducing duplicated validation between client and server. Search uses case-insensitive regular expressions; that approach may become inefficient as the collection grows.
+
+### 5. Git History and Repository Review
+
+- **How Code0 helped:** Code0 Git Tree and Chat helped review the branch, commits, working-tree state, ignored environment files, and repository security.
+- **What I independently verified:** I checked the current branch and history, working-tree diffs, tracked environment-file paths, and `.gitignore`.
+- **Outcome:** At review time, the branch was `main` and the working tree was clean. The history contained the initial application commit and a later README/screenshots documentation commit. Environment templates were tracked, while local `.env` files and `node_modules` were ignored.
+
+### Test Scope
+
+The automated backend tests use mocked Mongoose operations for CRUD and aggregation, plus synchronous schema validation; they do **not** connect to MongoDB. Live MongoDB integration testing is distinct from these mocked tests and was not performed as part of this review. The manual Atlas integration steps are documented in [Real MongoDB Atlas Integration Testing](#3-real-mongodb-atlas-integration-testing-manual).
